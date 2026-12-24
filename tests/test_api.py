@@ -129,3 +129,36 @@ def test_cors_and_private_network_access_preflight(tmp_path: Path):
         assert res.status_code == 200
         assert res.headers.get("access-control-allow-origin") == "https://honey-pos.asfyanjutt63.workers.dev"
         assert res.headers.get("access-control-allow-private-network") == "true"
+
+
+def test_permanent_device_management_and_revocation(tmp_path: Path):
+    with _make_client(tmp_path) as client:
+        c1 = client.post("/pair/code", json={"label": "Shop Phone 1"}).json()["pairing_code"]
+        p1 = client.post("/pair", json={"pairing_code": c1, "device_name": "Phone A", "device_type": "mobile"}).json()
+        assert p1["bridge_id"]
+
+        headers = {"Authorization": f"Bearer {p1['token']}"}
+        ident = client.get("/bridge/identity", headers=headers)
+        assert ident.status_code == 200
+        assert ident.json()["bridge_id"] == p1["bridge_id"]
+
+        # List and rename device
+        devices = client.get("/devices").json()["devices"]
+        assert len(devices) == 1
+        assert devices[0]["name"] == "Phone A"
+
+        renamed = client.patch(f"/devices/{p1['device_id']}", json={"name": "Cashier Phone"})
+        assert renamed.status_code == 200
+        assert renamed.json()["name"] == "Cashier Phone"
+
+        # Revoke device -> token must stop working immediately
+        revoked = client.post(f"/devices/{p1['device_id']}/revoke")
+        assert revoked.status_code == 200
+        assert revoked.json()["revoked"] is True
+
+        assert client.get("/bridge/identity", headers=headers).status_code == 401
+        assert client.post(
+            "/print",
+            json={"idempotency_key": "k-revoked", "image_base64": _sample_receipt_b64()},
+            headers=headers,
+        ).status_code == 401

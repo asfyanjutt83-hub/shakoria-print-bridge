@@ -7,6 +7,7 @@ from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QMainWindow,
     QMessageBox,
@@ -38,11 +39,12 @@ class _RefreshWorker(QThread):
         self.client = client
 
     def run(self) -> None:
-        result: dict = {"health": None, "printers": [], "jobs": [], "error": ""}
+        result: dict = {"health": None, "printers": [], "jobs": [], "devices": [], "error": ""}
         try:
             result["health"] = self.client.get_health()
             result["printers"] = self.client.get_printers().get("printers", [])
             result["jobs"] = self.client.get_jobs(limit=50).get("jobs", [])
+            result["devices"] = self.client.get_devices()
         except Exception as exc:
             result["error"] = str(exc)
         self.finished_data.emit(result)
@@ -137,6 +139,10 @@ class MainWindow(QMainWindow):
         self.printers_page.refresh_requested.connect(self.refresh_now)
         self.printers_page.test_print_requested.connect(self.run_test_print)
         self.devices_page.pair_code_requested.connect(self.generate_pairing_qr)
+        self.devices_page.refresh_requested.connect(self.refresh_now)
+        self.devices_page.rename_requested.connect(self.rename_device)
+        self.devices_page.revoke_requested.connect(self.revoke_device)
+        self.devices_page.reset_all_requested.connect(self.reset_all_devices)
         self.history_page.refresh_requested.connect(self.refresh_now)
         self.history_page.retry_requested.connect(self.retry_job)
         self.network_page.restart_service_requested.connect(self.restart_service)
@@ -179,12 +185,19 @@ class MainWindow(QMainWindow):
             )
             if self._last_lan_ip and self._last_lan_ip != lan_ip and self._active_pair_code:
                 code, expires_at = self._active_pair_code
-                self.dashboard_page.show_pairing_qr(lan_ip=lan_ip, port=port, code=code, expires_at=expires_at)
+                self.dashboard_page.show_pairing_qr(
+                    lan_ip=lan_ip,
+                    port=port,
+                    code=code,
+                    expires_at=expires_at,
+                    pos_url=self.client.settings.pos_url,
+                )
             self._last_lan_ip = lan_ip
         self.printers_page.update_printers(data.get("printers", []))
         jobs = data.get("jobs", [])
         self.dashboard_page.update_jobs(jobs)
         self.history_page.update_jobs(jobs)
+        self.devices_page.update_devices(data.get("devices", []))
 
     def run_test_print(self) -> None:
         try:
@@ -208,6 +221,7 @@ class MainWindow(QMainWindow):
                 port=self.client.settings.port,
                 code=minted["pairing_code"],
                 expires_at=minted["expires_at"],
+                pos_url=self.client.settings.pos_url,
             )
             self.select_page(0)
         except Exception as exc:
@@ -220,6 +234,41 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, "Retry Print", f"Job {job_id[:8]} status: {job.get('status')}")
         except Exception as exc:
             QMessageBox.warning(self, "Retry Failed", str(exc))
+
+    def rename_device(self, device_id: str, current_name: str) -> None:
+        new_name, ok = QInputDialog.getText(self, "Rename Device", "New device name:", text=current_name)
+        if not ok or not new_name.strip():
+            return
+        try:
+            self.client.rename_device(device_id, new_name.strip())
+            self.refresh_now()
+        except Exception as exc:
+            QMessageBox.warning(self, "Rename Failed", str(exc))
+
+    def revoke_device(self, device_id: str, name: str) -> None:
+        ans = QMessageBox.question(self, "Revoke Device", f"Revoke printing access for '{name}'?")
+        if ans != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            self.client.revoke_device(device_id)
+            self.refresh_now()
+        except Exception as exc:
+            QMessageBox.warning(self, "Revoke Failed", str(exc))
+
+    def reset_all_devices(self) -> None:
+        ans = QMessageBox.warning(
+            self,
+            "Security Reset",
+            "Revoke ALL paired devices? Every mobile and desktop browser will need to pair again.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+        )
+        if ans != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            self.client.reset_all_devices()
+            self.refresh_now()
+        except Exception as exc:
+            QMessageBox.warning(self, "Security Reset Failed", str(exc))
 
     def restart_service(self) -> None:
         if not self.supervisor:

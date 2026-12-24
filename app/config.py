@@ -34,6 +34,7 @@ class Settings(BaseSettings):
             "http://127.0.0.1:5173",
         ]
     )
+    pos_url: str = "https://honey-pos.asfyanjutt63.workers.dev"
     db_path: str = "data/print_bridge.db"
     pairing_code_ttl_seconds: int = 300
     auto_cut: bool = True

@@ -92,7 +92,73 @@ def redeem_pairing_code(
         device_type=device_type,
         token=token,
         paired_at=now_iso,
+        bridge_id=db.get_or_create_bridge_id(),
     )
+
+
+def list_devices(db: Database) -> list[dict]:
+    with db.connection() as conn:
+        rows = conn.execute(
+            "SELECT id, name, device_type, created_at, last_seen_at, revoked FROM devices ORDER BY created_at DESC"
+        ).fetchall()
+    return [
+        {
+            "id": r["id"],
+            "name": r["name"],
+            "device_type": r["device_type"],
+            "created_at": r["created_at"],
+            "last_seen_at": r["last_seen_at"],
+            "revoked": bool(r["revoked"]),
+        }
+        for r in rows
+    ]
+
+
+def rename_device(db: Database, device_id: str, new_name: str) -> dict:
+    with db.connection() as conn:
+        cur = conn.execute("UPDATE devices SET name = ? WHERE id = ?", (new_name.strip(), device_id))
+        if cur.rowcount == 0:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Device not found.")
+        row = conn.execute(
+            "SELECT id, name, device_type, created_at, last_seen_at, revoked FROM devices WHERE id = ?",
+            (device_id,),
+        ).fetchone()
+    return {
+        "id": row["id"],
+        "name": row["name"],
+        "device_type": row["device_type"],
+        "created_at": row["created_at"],
+        "last_seen_at": row["last_seen_at"],
+        "revoked": bool(row["revoked"]),
+    }
+
+
+def revoke_device(db: Database, device_id: str) -> dict:
+    with db.connection() as conn:
+        cur = conn.execute("UPDATE devices SET revoked = 1 WHERE id = ?", (device_id,))
+        if cur.rowcount == 0:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Device not found.")
+        row = conn.execute(
+            "SELECT id, name, device_type, created_at, last_seen_at, revoked FROM devices WHERE id = ?",
+            (device_id,),
+        ).fetchone()
+    return {
+        "id": row["id"],
+        "name": row["name"],
+        "device_type": row["device_type"],
+        "created_at": row["created_at"],
+        "last_seen_at": row["last_seen_at"],
+        "revoked": bool(row["revoked"]),
+    }
+
+
+def revoke_all_devices(db: Database, keep_device_type: str | None = None) -> int:
+    with db.connection() as conn:
+        if keep_device_type:
+            cur = conn.execute("UPDATE devices SET revoked = 1 WHERE device_type != ?", (keep_device_type,))
+        else:
+            cur = conn.execute("UPDATE devices SET revoked = 1")
+        return cur.rowcount
 
 
 def get_current_device(request: Request) -> dict:

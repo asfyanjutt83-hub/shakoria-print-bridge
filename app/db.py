@@ -15,6 +15,11 @@ def utc_now_iso() -> str:
 
 
 SCHEMA_SQL = """
+CREATE TABLE IF NOT EXISTS bridge_meta (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS devices (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -78,6 +83,18 @@ class Database:
     def _init_schema(self) -> None:
         with self.connection() as conn:
             conn.executescript(SCHEMA_SQL)
+
+    def get_or_create_bridge_id(self) -> str:
+        """Return persistent unique ID for this Print Bridge installation."""
+        import uuid
+
+        with self.connection() as conn:
+            row = conn.execute("SELECT value FROM bridge_meta WHERE key = 'bridge_id'").fetchone()
+            if row:
+                return str(row["value"])
+            bid = str(uuid.uuid4())
+            conn.execute("INSERT INTO bridge_meta (key, value) VALUES ('bridge_id', ?)", (bid,))
+            return bid
 
     @contextmanager
     def connection(self) -> Iterator[sqlite3.Connection]:

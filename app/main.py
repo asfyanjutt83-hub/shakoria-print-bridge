@@ -12,12 +12,19 @@ from app import __version__
 from app.auth import (
     create_pairing_code,
     get_current_device,
+    list_devices,
     redeem_pairing_code,
+    rename_device,
     require_localhost,
+    revoke_all_devices,
+    revoke_device,
 )
 from app.config import Settings, load_settings
 from app.db import Database
 from app.models import (
+    DeviceInfo,
+    DeviceListResponse,
+    DeviceRenameRequest,
     HealthResponse,
     JobListResponse,
     NetworkInterfaceInfo,
@@ -139,6 +146,64 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             device_name=body.device_name,
             device_type=body.device_type,
         )
+
+    @app.get("/bridge/identity", tags=["auth"])
+    def bridge_identity(
+        request: Request,
+        device: dict = Depends(get_current_device),
+    ) -> dict:
+        s: Settings = request.app.state.settings
+        lan_ip, iface_name, interfaces = get_preferred_lan_ip()
+        return {
+            "bridge_id": request.app.state.db.get_or_create_bridge_id(),
+            "device_id": device["id"],
+            "device_name": device["name"],
+            "lan_ip": lan_ip,
+            "network_interface": iface_name,
+            "port": s.port,
+            "usable_ips": [i.ip for i in interfaces],
+        }
+
+    @app.get(
+        "/devices",
+        response_model=DeviceListResponse,
+        dependencies=[Depends(require_localhost)],
+        tags=["devices"],
+    )
+    def get_devices(request: Request) -> DeviceListResponse:
+        rows = list_devices(request.app.state.db)
+        return DeviceListResponse(devices=[DeviceInfo(**r) for r in rows])
+
+    @app.patch(
+        "/devices/{device_id}",
+        response_model=DeviceInfo,
+        dependencies=[Depends(require_localhost)],
+        tags=["devices"],
+    )
+    def patch_device(
+        device_id: str,
+        body: DeviceRenameRequest,
+        request: Request,
+    ) -> DeviceInfo:
+        return DeviceInfo(**rename_device(request.app.state.db, device_id, body.name))
+
+    @app.post(
+        "/devices/{device_id}/revoke",
+        response_model=DeviceInfo,
+        dependencies=[Depends(require_localhost)],
+        tags=["devices"],
+    )
+    def post_revoke_device(device_id: str, request: Request) -> DeviceInfo:
+        return DeviceInfo(**revoke_device(request.app.state.db, device_id))
+
+    @app.post(
+        "/devices/reset-all",
+        dependencies=[Depends(require_localhost)],
+        tags=["devices"],
+    )
+    def post_reset_all_devices(request: Request) -> dict:
+        count = revoke_all_devices(request.app.state.db)
+        return {"revoked_count": count}
 
     @app.get("/printers", response_model=PrintersResponse, tags=["printers"])
     def list_printers(

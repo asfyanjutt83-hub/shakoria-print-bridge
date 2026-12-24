@@ -55,6 +55,24 @@ class PairResponse(BaseModel):
     device_type: str
     token: str
     paired_at: str
+    bridge_id: str = ""
+
+
+class DeviceInfo(BaseModel):
+    id: str
+    name: str
+    device_type: str
+    created_at: str
+    last_seen_at: str
+    revoked: bool
+
+
+class DeviceListResponse(BaseModel):
+    devices: list[DeviceInfo]
+
+
+class DeviceRenameRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=100)
 
 
 class PairingCodeCreateRequest(BaseModel):

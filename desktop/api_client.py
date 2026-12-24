@@ -97,6 +97,30 @@ class BridgeApiClient:
             res.raise_for_status()
             return res.json()
 
+    def get_devices(self) -> list[dict]:
+        with httpx.Client(base_url=self.base_url, timeout=4.0) as client:
+            res = client.get("/devices")
+            res.raise_for_status()
+            return res.json().get("devices", [])
+
+    def rename_device(self, device_id: str, new_name: str) -> dict:
+        with httpx.Client(base_url=self.base_url, timeout=4.0) as client:
+            res = client.patch(f"/devices/{device_id}", json={"name": new_name})
+            res.raise_for_status()
+            return res.json()
+
+    def revoke_device(self, device_id: str) -> dict:
+        with httpx.Client(base_url=self.base_url, timeout=4.0) as client:
+            res = client.post(f"/devices/{device_id}/revoke")
+            res.raise_for_status()
+            return res.json()
+
+    def reset_all_devices(self) -> dict:
+        with httpx.Client(base_url=self.base_url, timeout=4.0) as client:
+            res = client.post("/devices/reset-all")
+            res.raise_for_status()
+            return res.json()
+
     def send_test_print(self, printer_name: str | None = None) -> dict:
         """Render a crisp 576px test receipt and submit to POST /print."""
         img = Image.new("RGB", (576, 360), (255, 255, 255))

@@ -142,7 +142,14 @@ class DashboardPage(QWidget):
             self.jobs_table.setItem(row_idx, 2, QTableWidgetItem(job.get("status", "").upper()))
             self.jobs_table.setItem(row_idx, 3, QTableWidgetItem(job.get("created_at", "")[:19].replace("T", " ")))
 
-    def show_pairing_qr(self, lan_ip: str, port: int, code: str, expires_at: str) -> None:
-        payload = json.dumps({"url": f"http://{lan_ip}:{port}", "code": code})
+    def show_pairing_qr(self, lan_ip: str, port: int, code: str, expires_at: str, pos_url: str = "") -> None:
+        from urllib.parse import urlencode
+
+        bridge_url = f"http://{lan_ip}:{port}"
+        if pos_url:
+            query = urlencode({"pair_url": bridge_url, "pair_code": code})
+            payload = f"{pos_url.rstrip('/')}/?{query}"
+        else:
+            payload = json.dumps({"url": bridge_url, "code": code})
         self.qr_widget.set_payload(payload)
-        self.qr_info.setText(f"LAN: http://{lan_ip}:{port}\nOne-time Code: {code}\nExpires: {expires_at[:19]} UTC")
+        self.qr_info.setText(f"LAN: {bridge_url}\nOne-time Code: {code}\nExpires: {expires_at[:19]} UTC")
