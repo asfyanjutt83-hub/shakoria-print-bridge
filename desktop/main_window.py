@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app.updater.checker import UpdateChecker
 from desktop.api_client import BridgeApiClient
 from desktop.pages.about_page import AboutPage
 from desktop.pages.dashboard_page import DashboardPage
@@ -50,6 +51,23 @@ class _RefreshWorker(QThread):
         self.finished_data.emit(result)
 
 
+class _UpdateWorker(QThread):
+    """Background worker that checks for signed updates without blocking UI or printing."""
+
+    finished_check = Signal(object)
+
+    def __init__(self, repo: str, channel: str, download: bool = True) -> None:
+        super().__init__()
+        self.repo = repo
+        self.channel = channel
+        self.download = download
+
+    def run(self) -> None:
+        checker = UpdateChecker(repo=self.repo, channel=self.channel)
+        res = checker.check_and_download(download=self.download)
+        self.finished_check.emit(res)
+
+
 class MainWindow(QMainWindow):
     """Shakoria Print Bridge Desktop Edition main dashboard window."""
 
@@ -68,6 +86,7 @@ class MainWindow(QMainWindow):
         self._last_lan_ip: str | None = None
         self._active_pair_code: tuple[str, str] | None = None
         self._worker: _RefreshWorker | None = None
+        self._update_worker: _UpdateWorker | None = None
 
         self.setWindowTitle("Shakoria Print Bridge")
         self.setWindowIcon(create_brand_icon())
@@ -146,6 +165,7 @@ class MainWindow(QMainWindow):
         self.history_page.refresh_requested.connect(self.refresh_now)
         self.history_page.retry_requested.connect(self.retry_job)
         self.network_page.restart_service_requested.connect(self.restart_service)
+        self.updates_page.check_updates_requested.connect(self.check_for_updates)
 
         self.select_page(0)
 
@@ -294,3 +314,52 @@ class MainWindow(QMainWindow):
             self.hide()
             return
         super().closeEvent(event)
+
+    def check_for_updates(self) -> None:
+        if self._update_worker and self._update_worker.isRunning():
+            return
+        self.updates_page.set_status("Checking for verified updates...")
+        channel = self.updates_page.channel_combo.currentText()
+        self._update_worker = _UpdateWorker(
+            repo=self.client.settings.update_repo,
+            channel=channel,
+            download=self.updates_page.auto_check.isChecked(),
+        )
+        self._update_worker.finished_check.connect(self._on_update_checked)
+        self._update_worker.start()
+
+    def _on_update_checked(self, res) -> None:
+        self.updates_page.set_status(res.message)
+        if res.status == "available":
+            self.dashboard_page.card_version.set_status(
+                f"v{res.latest_version} ready",
+                "Verified update downloaded",
+                "ok",
+            )
+            if self.updates_page.auto_check.isChecked() and res.zip_path and res.manifest:
+                self._launch_updater_process(res.zip_path, res.manifest.sha256)
+
+    def _launch_updater_process(self, zip_path, sha256: str) -> None:
+        import subprocess
+        import sys
+        from pathlib import Path
+
+        if getattr(sys, "frozen", False):
+            install_dir = Path(sys.executable).parent
+            updater_exe = install_dir / "ShakoriaUpdater.exe"
+            if not updater_exe.exists():
+                return
+            cmd = [
+                str(updater_exe),
+                "--install-dir",
+                str(install_dir),
+                "--zip",
+                str(zip_path),
+                "--sha256",
+                sha256,
+                "--port",
+                str(self.client.settings.port),
+            ]
+        else:
+            return
+        subprocess.Popen(cmd, creationflags=0x08000000)

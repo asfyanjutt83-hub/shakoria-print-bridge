@@ -46,7 +46,7 @@ def main(argv: list[str] | None = None) -> int:
         tray.test_print_requested.connect(win.run_test_print)
         tray.mobile_pairing_requested.connect(lambda: (win.show_and_focus(0), win.generate_pairing_qr()))
         tray.settings_requested.connect(lambda: win.show_and_focus(1))
-        tray.check_updates_requested.connect(lambda: win.show_and_focus(5))
+        tray.check_updates_requested.connect(lambda: (win.show_and_focus(5), win.check_for_updates()))
         tray.restart_service_requested.connect(win.restart_service)
 
         def _exit_all() -> None:
@@ -63,6 +63,15 @@ def main(argv: list[str] | None = None) -> int:
     watchdog.setInterval(10000)
     watchdog.timeout.connect(supervisor.check_and_recover)
     watchdog.start()
+
+    # Periodic background update check (continues even when dashboard is hidden in tray)
+    if supervisor.settings.auto_update_enabled:
+        update_timer = QTimer()
+        interval_ms = max(1, int(supervisor.settings.update_check_interval_hours)) * 3600 * 1000
+        update_timer.setInterval(interval_ms)
+        update_timer.timeout.connect(win.check_for_updates)
+        update_timer.start()
+        QTimer.singleShot(30000, win.check_for_updates)
 
     if not args.minimized or not tray_available:
         win.show()

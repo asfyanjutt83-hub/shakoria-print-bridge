@@ -51,6 +51,10 @@ class Settings(BaseSettings):
         ]
     )
     pos_url: str = "https://honey-pos.asfyanjutt63.workers.dev"
+    update_repo: str = "asfyanjutt83-hub/shakoria-print-bridge"
+    update_channel: Literal["stable", "beta"] = "stable"
+    auto_update_enabled: bool = True
+    update_check_interval_hours: int = 6
     db_path: str = Field(default_factory=default_db_path)
     pairing_code_ttl_seconds: int = 300
     auto_cut: bool = True
