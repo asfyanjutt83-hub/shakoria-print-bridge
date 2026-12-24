@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QThread, QTimer, Signal
+from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -23,6 +24,8 @@ from desktop.pages.history_page import HistoryPage
 from desktop.pages.network_page import NetworkPage
 from desktop.pages.printers_page import PrintersPage
 from desktop.pages.updates_page import UpdatesPage
+from desktop.supervisor import BackendSupervisor
+from desktop.tray import create_brand_icon
 
 
 class _RefreshWorker(QThread):
@@ -48,12 +51,22 @@ class _RefreshWorker(QThread):
 class MainWindow(QMainWindow):
     """Shakoria Print Bridge Desktop Edition main dashboard window."""
 
-    def __init__(self, client: BridgeApiClient | None = None, auto_refresh: bool = True) -> None:
+    def __init__(
+        self,
+        client: BridgeApiClient | None = None,
+        supervisor: BackendSupervisor | None = None,
+        auto_refresh: bool = True,
+        minimize_to_tray: bool = True,
+    ) -> None:
         super().__init__()
         self.client = client or BridgeApiClient()
+        self.supervisor = supervisor
+        self.minimize_to_tray = minimize_to_tray
+        self._force_quit = False
         self._worker: _RefreshWorker | None = None
 
         self.setWindowTitle("Shakoria Print Bridge")
+        self.setWindowIcon(create_brand_icon())
         self.resize(1040, 680)
         self.setMinimumSize(880, 580)
 
@@ -124,6 +137,7 @@ class MainWindow(QMainWindow):
         self.devices_page.pair_code_requested.connect(self.generate_pairing_qr)
         self.history_page.refresh_requested.connect(self.refresh_now)
         self.history_page.retry_requested.connect(self.retry_job)
+        self.network_page.restart_service_requested.connect(self.restart_service)
 
         self.select_page(0)
 
@@ -193,3 +207,28 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, "Retry Print", f"Job {job_id[:8]} status: {job.get('status')}")
         except Exception as exc:
             QMessageBox.warning(self, "Retry Failed", str(exc))
+
+    def restart_service(self) -> None:
+        if not self.supervisor:
+            QMessageBox.information(self, "Restart Service", "No local backend supervisor attached.")
+            return
+        ok = self.supervisor.restart()
+        self.refresh_now()
+        if ok:
+            QMessageBox.information(self, "Print Service", "Print Bridge backend restarted successfully.")
+        else:
+            QMessageBox.warning(self, "Print Service", "Print Bridge backend failed to restart.")
+
+    def show_and_focus(self, page_index: int | None = None) -> None:
+        if page_index is not None:
+            self.select_page(page_index)
+        self.showNormal()
+        self.raise_()
+        self.activateWindow()
+
+    def closeEvent(self, event: QCloseEvent) -> None:
+        if self.minimize_to_tray and not self._force_quit:
+            event.ignore()
+            self.hide()
+            return
+        super().closeEvent(event)

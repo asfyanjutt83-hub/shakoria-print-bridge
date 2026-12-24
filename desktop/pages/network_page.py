@@ -2,19 +2,26 @@
 
 from __future__ import annotations
 
+from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
+    QCheckBox,
     QFrame,
+    QHBoxLayout,
     QLabel,
     QPlainTextEdit,
+    QPushButton,
     QVBoxLayout,
     QWidget,
 )
 
 from app.config import Settings
+from desktop.startup import is_startup_enabled, set_startup_enabled
 
 
 class NetworkPage(QWidget):
-    """Displays LAN IP, bind host/port, and authorized POS origins."""
+    """Displays LAN IP, bind host/port, Windows startup toggle, and authorized POS origins."""
+
+    restart_service_requested = Signal()
 
     def __init__(self, settings: Settings) -> None:
         super().__init__()
@@ -50,8 +57,23 @@ class NetworkPage(QWidget):
         note.setWordWrap(True)
         layout.addWidget(note)
 
+        # Windows background operation controls
+        controls = QHBoxLayout()
+        self.startup_checkbox = QCheckBox("Start Shakoria Print Bridge automatically with Windows")
+        self.startup_checkbox.setChecked(is_startup_enabled())
+        self.startup_checkbox.toggled.connect(self._on_startup_toggled)
+        controls.addWidget(self.startup_checkbox, 1)
+
+        self.restart_btn = QPushButton("Restart Print Service")
+        self.restart_btn.clicked.connect(self.restart_service_requested.emit)
+        controls.addWidget(self.restart_btn)
+        layout.addLayout(controls)
+
         root.addWidget(card)
         root.addStretch(1)
+
+    def _on_startup_toggled(self, checked: bool) -> None:
+        set_startup_enabled(checked)
 
     def update_lan_ip(self, lan_ip: str, port: int) -> None:
         self.lan_label.setText(f"Detected Shop LAN IPv4: {lan_ip}   |   API Port: {port}")

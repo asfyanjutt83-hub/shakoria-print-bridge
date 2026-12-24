@@ -41,4 +41,30 @@ def test_desktop_main_window_all_pages(tmp_path):
     )
     win.dashboard_page.show_pairing_qr("192.168.2.5", 9100, "123456", "2026-12-25T00:00:00")
     assert not win.dashboard_page.qr_widget.image_label.pixmap().isNull()
+
+    # Verify minimize-to-tray on closeEvent
+    win.show()
     win.close()
+    assert not win.isVisible()
+
+    win._force_quit = True
+    win.close()
+
+
+def test_tray_supervisor_and_startup_helpers():
+    from desktop.startup import build_startup_command
+    from desktop.supervisor import BackendSupervisor
+    from desktop.tray import BridgeTrayIcon
+
+    app = QApplication.instance() or QApplication([])
+    tray = BridgeTrayIcon()
+    assert tray.contextMenu() is not None
+    assert len(tray.contextMenu().actions()) >= 7
+
+    cmd = build_startup_command()
+    assert "--minimized" in cmd
+
+    sup = BackendSupervisor()
+    built = sup._build_command()
+    assert "uvicorn" in built and "app.main:app" in built
+    _ = app
