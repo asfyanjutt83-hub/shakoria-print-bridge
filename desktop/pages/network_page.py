@@ -7,9 +7,12 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QFrame,
     QHBoxLayout,
+    QHeaderView,
     QLabel,
     QPlainTextEdit,
     QPushButton,
+    QTableWidget,
+    QTableWidgetItem,
     QVBoxLayout,
     QWidget,
 )
@@ -46,13 +49,22 @@ class NetworkPage(QWidget):
         self.lan_label.setStyleSheet("font-weight: 700;")
         layout.addWidget(self.lan_label)
 
+        layout.addWidget(QLabel("Detected Usable Shop Network Adapters:"))
+        self.adapters_table = QTableWidget(0, 5)
+        self.adapters_table.setHorizontalHeaderLabels(["Adapter", "Type", "IPv4 Address", "Gateway", "Preferred"])
+        self.adapters_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        self.adapters_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.adapters_table.verticalHeader().setVisible(False)
+        self.adapters_table.setMaximumHeight(160)
+        layout.addWidget(self.adapters_table)
+
         layout.addWidget(QLabel("Authorized POS Origins (CORS):"))
         self.origins_box = QPlainTextEdit("\n".join(settings.allowed_origins))
         self.origins_box.setReadOnly(True)
-        self.origins_box.setMaximumHeight(110)
+        self.origins_box.setMaximumHeight(95)
         layout.addWidget(self.origins_box)
 
-        note = QLabel("Automatic multi-adapter Wi-Fi/Ethernet IP discovery and DHCP change tracking will be added in Phase 4.")
+        note = QLabel("Shop LAN IPv4 is automatically monitored; if DHCP changes your PC IP, mobile pairing info updates automatically.")
         note.setObjectName("MutedText")
         note.setWordWrap(True)
         layout.addWidget(note)
@@ -75,5 +87,14 @@ class NetworkPage(QWidget):
     def _on_startup_toggled(self, checked: bool) -> None:
         set_startup_enabled(checked)
 
-    def update_lan_ip(self, lan_ip: str, port: int) -> None:
-        self.lan_label.setText(f"Detected Shop LAN IPv4: {lan_ip}   |   API Port: {port}")
+    def update_lan_ip(self, lan_ip: str, port: int, iface: str = "", usable_ips: list[dict] | None = None) -> None:
+        iface_tag = f" ({iface})" if iface else ""
+        self.lan_label.setText(f"Preferred Shop LAN IPv4: {lan_ip}{iface_tag}   |   API Port: {port}")
+        if usable_ips is not None:
+            self.adapters_table.setRowCount(len(usable_ips))
+            for i, row in enumerate(usable_ips):
+                self.adapters_table.setItem(i, 0, QTableWidgetItem(row.get("name", "")))
+                self.adapters_table.setItem(i, 1, QTableWidgetItem(row.get("kind", "").upper()))
+                self.adapters_table.setItem(i, 2, QTableWidgetItem(row.get("ip", "")))
+                self.adapters_table.setItem(i, 3, QTableWidgetItem("Yes" if row.get("has_gateway") else "No"))
+                self.adapters_table.setItem(i, 4, QTableWidgetItem("Preferred" if row.get("is_preferred") else ""))

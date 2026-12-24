@@ -7,6 +7,15 @@ from typing import Literal, Optional
 from pydantic import BaseModel, Field
 
 
+class NetworkInterfaceInfo(BaseModel):
+    name: str
+    description: str = ""
+    kind: Literal["wifi", "ethernet", "other"] = "other"
+    ip: str
+    has_gateway: bool = False
+    is_preferred: bool = False
+
+
 class HealthResponse(BaseModel):
     status: Literal["ok", "degraded"]
     service: str = "shakoria-print-bridge"
@@ -17,6 +26,8 @@ class HealthResponse(BaseModel):
     printer_detail: str
     queued_jobs: int
     lan_ip: str
+    network_interface: str = ""
+    usable_ips: list[NetworkInterfaceInfo] = Field(default_factory=list)
 
 
 class PrinterInfo(BaseModel):

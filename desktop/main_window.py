@@ -63,6 +63,8 @@ class MainWindow(QMainWindow):
         self.supervisor = supervisor
         self.minimize_to_tray = minimize_to_tray
         self._force_quit = False
+        self._last_lan_ip: str | None = None
+        self._active_pair_code: tuple[str, str] | None = None
         self._worker: _RefreshWorker | None = None
 
         self.setWindowTitle("Shakoria Print Bridge")
@@ -168,7 +170,17 @@ class MainWindow(QMainWindow):
         port = self.client.settings.port
         self.dashboard_page.update_health(health, port=port, error=error)
         if health:
-            self.network_page.update_lan_ip(health.get("lan_ip", "127.0.0.1"), port)
+            lan_ip = health.get("lan_ip", "127.0.0.1")
+            self.network_page.update_lan_ip(
+                lan_ip,
+                port,
+                iface=health.get("network_interface", ""),
+                usable_ips=health.get("usable_ips", []),
+            )
+            if self._last_lan_ip and self._last_lan_ip != lan_ip and self._active_pair_code:
+                code, expires_at = self._active_pair_code
+                self.dashboard_page.show_pairing_qr(lan_ip=lan_ip, port=port, code=code, expires_at=expires_at)
+            self._last_lan_ip = lan_ip
         self.printers_page.update_printers(data.get("printers", []))
         jobs = data.get("jobs", [])
         self.dashboard_page.update_jobs(jobs)
@@ -190,6 +202,7 @@ class MainWindow(QMainWindow):
         try:
             health = self.client.get_health()
             minted = self.client.mint_pairing_code("Mobile POS")
+            self._active_pair_code = (minted["pairing_code"], minted["expires_at"])
             self.dashboard_page.show_pairing_qr(
                 lan_ip=health.get("lan_ip", "127.0.0.1"),
                 port=self.client.settings.port,

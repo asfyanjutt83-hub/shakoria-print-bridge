@@ -20,6 +20,7 @@ from app.db import Database
 from app.models import (
     HealthResponse,
     JobListResponse,
+    NetworkInterfaceInfo,
     PairingCodeCreateRequest,
     PairingCodeCreateResponse,
     PairRequest,
@@ -28,20 +29,15 @@ from app.models import (
     PrintJobResponse,
     PrintRequest,
 )
+from app.network import get_preferred_lan_ip
 from app.printer import get_driver
 from app.queue import PrintQueueService
 
 
 def detect_lan_ip() -> str:
-    """Best-effort detection of this PC's LAN IPv4 address for mobile pairing."""
-    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    try:
-        sock.connect(("8.8.8.8", 80))
-        return sock.getsockname()[0]
-    except OSError:
-        return "127.0.0.1"
-    finally:
-        sock.close()
+    """Best-effort detection of this PC's preferred shop LAN IPv4 address."""
+    ip, _iface, _all = get_preferred_lan_ip()
+    return ip
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -88,6 +84,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         q: PrintQueueService = request.app.state.queue
         driver = get_driver(s.driver_mode, s)
         ready, detail = driver.check_printer(s.default_printer)
+        lan_ip, iface_name, interfaces = get_preferred_lan_ip()
         return HealthResponse(
             status="ok" if ready else "degraded",
             version=__version__,
@@ -96,7 +93,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             printer_ready=ready,
             printer_detail=detail,
             queued_jobs=q.count_queued(),
-            lan_ip=detect_lan_ip(),
+            lan_ip=lan_ip,
+            network_interface=iface_name,
+            usable_ips=[
+                NetworkInterfaceInfo(
+                    name=i.name,
+                    description=i.description,
+                    kind=i.kind,
+                    ip=i.ip,
+                    has_gateway=i.has_gateway,
+                    is_preferred=i.is_preferred,
+                )
+                for i in interfaces
+            ],
         )
 
     @app.post(

@@ -126,7 +126,11 @@ class DashboardPage(QWidget):
             "ok" if ready else "warn",
         )
         lan_ip = health.get("lan_ip", "127.0.0.1")
-        self.card_network.set_status(lan_ip, f"http://{lan_ip}:{port}", "ok" if lan_ip != "127.0.0.1" else "warn")
+        iface = health.get("network_interface", "")
+        usable = health.get("usable_ips", [])
+        extra = f" (+{len(usable) - 1} other)" if len(usable) > 1 else ""
+        net_sub = f"{iface} · http://{lan_ip}:{port}{extra}" if iface else f"http://{lan_ip}:{port}"
+        self.card_network.set_status(lan_ip, net_sub, "ok" if lan_ip != "127.0.0.1" else "warn")
         self.card_version.set_status(f"v{health.get('version', __version__)}", f"Queued jobs: {health.get('queued_jobs', 0)}", "neutral")
 
     def update_jobs(self, jobs: list[dict]) -> None:
