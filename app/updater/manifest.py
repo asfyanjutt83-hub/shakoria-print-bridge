@@ -15,7 +15,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 # Default pinned Ed25519 public key (32 raw bytes, base64-encoded).
 # Generate a release keypair with `python scripts/sign_release.py --keygen`
 # and embed your public key here before publishing GitHub Releases.
-DEFAULT_PUBLIC_KEY_B64 = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
+DEFAULT_PUBLIC_KEY_B64 = "pN7Ej0YDdsxbeLCwtyo1G9kUfW7zqwtYRcL/yuzCb5I="
 
 
 @dataclass(frozen=True)
