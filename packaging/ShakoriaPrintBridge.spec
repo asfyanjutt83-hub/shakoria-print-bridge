@@ -12,7 +12,27 @@ gui_a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=[],
+    excludes=[
+        "PySide6.QtWebEngineCore",
+        "PySide6.QtWebEngineWidgets",
+        "PySide6.QtWebEngineQuick",
+        "PySide6.QtPdf",
+        "PySide6.QtPdfWidgets",
+        "PySide6.QtQml",
+        "PySide6.QtQuick",
+        "PySide6.QtQuickWidgets",
+        "PySide6.QtMultimedia",
+        "PySide6.Qt3DCore",
+        "PySide6.Qt3DRender",
+        "PySide6.QtCharts",
+        "PySide6.QtDataVisualization",
+        "PySide6.QtDesigner",
+        "PySide6.QtHelp",
+        "PySide6.QtSql",
+        "PySide6.QtSvg",
+        "PySide6.QtTest",
+        "PySide6.QtXml",
+    ],
     noarchive=False,
 )
 
@@ -57,7 +77,6 @@ updater_a = Analysis(
 MERGE(
     (gui_a, "ShakoriaPrintBridge", "ShakoriaPrintBridge"),
     (backend_a, "ShakoriaPrintBridgeBackend", "ShakoriaPrintBridgeBackend"),
-    (updater_a, "ShakoriaUpdater", "ShakoriaUpdater"),
 )
 
 gui_pyz = PYZ(gui_a.pure)
@@ -92,11 +111,13 @@ backend_exe = EXE(
     icon=str(ROOT / "packaging" / "shakoria.ico"),
 )
 
+# Standalone one-file updater so it can run from AppData and replace install_dir without locking files
 updater_exe = EXE(
     updater_pyz,
     updater_a.scripts,
+    updater_a.binaries,
+    updater_a.datas,
     [],
-    exclude_binaries=True,
     name="ShakoriaUpdater",
     debug=False,
     bootloader_ignore_signals=False,
@@ -114,8 +135,6 @@ coll = COLLECT(
     backend_a.binaries,
     backend_a.datas,
     updater_exe,
-    updater_a.binaries,
-    updater_a.datas,
     strip=False,
     upx=False,
     name="ShakoriaPrintBridge",

@@ -340,15 +340,22 @@ class MainWindow(QMainWindow):
                 self._launch_updater_process(res.zip_path, res.manifest.sha256)
 
     def _launch_updater_process(self, zip_path, sha256: str) -> None:
+        import shutil
         import subprocess
         import sys
         from pathlib import Path
 
+        from app.paths import get_app_data_dir
+
         if getattr(sys, "frozen", False):
             install_dir = Path(sys.executable).parent
-            updater_exe = install_dir / "ShakoriaUpdater.exe"
-            if not updater_exe.exists():
+            updater_src = install_dir / "ShakoriaUpdater.exe"
+            if not updater_src.exists():
                 return
+            stage_dir = get_app_data_dir() / "updater_bin"
+            stage_dir.mkdir(parents=True, exist_ok=True)
+            updater_exe = stage_dir / "ShakoriaUpdater.exe"
+            shutil.copy2(updater_src, updater_exe)
             cmd = [
                 str(updater_exe),
                 "--install-dir",

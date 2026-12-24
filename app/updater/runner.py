@@ -100,7 +100,6 @@ def apply_update_with_rollback(
         logger.error("Update failed (%s); rolling back to previous version.", exc)
         stop_running_processes()
         if backup_dir.exists():
-            shutil.rmtree(install_dir, ignore_errors=True)
             shutil.copytree(backup_dir, install_dir, dirs_exist_ok=True)
             if launch_after:
                 exe = install_dir / "ShakoriaPrintBridge.exe"

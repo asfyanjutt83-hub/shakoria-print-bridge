@@ -9,7 +9,7 @@ AppId={{8D4F6E2A-9B3C-4E12-A7C1-5F3E2A91B401}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
-DefaultDirName={autopf}\ShakoriaPrintBridge
+DefaultDirName={localappdata}\Programs\ShakoriaPrintBridge
 DefaultGroupName={#MyAppName}
 AllowNoIcons=yes
 OutputDir=..\dist\installer
@@ -19,7 +19,7 @@ UninstallDisplayIcon={app}\{#MyAppExeName}
 Compression=lzma2/normal
 SolidCompression=yes
 WizardStyle=modern
-PrivilegesRequired=admin
+PrivilegesRequired=lowest
 CloseApplications=yes
 RestartApplications=no
 
