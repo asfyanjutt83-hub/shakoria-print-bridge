@@ -12,15 +12,16 @@ import httpx
 from PIL import Image, ImageDraw, ImageFont
 
 from app.config import Settings, load_settings
+from app.paths import get_app_data_dir
 
 
 class BridgeApiClient:
     """Thread-safe synchronous client for the local Print Bridge REST API."""
 
-    def __init__(self, base_url: str | None = None, token_path: str | Path = "data/desktop_client.json") -> None:
+    def __init__(self, base_url: str | None = None, token_path: str | Path | None = None) -> None:
         self.settings: Settings = load_settings()
         self.base_url = (base_url or f"http://127.0.0.1:{self.settings.port}").rstrip("/")
-        self.token_path = Path(token_path)
+        self.token_path = Path(token_path) if token_path else (get_app_data_dir() / "desktop_client.json")
         self._token: str = self._load_token()
 
     def _load_token(self) -> str:
