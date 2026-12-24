@@ -1,0 +1,195 @@
+"""Main PySide6 window for Shakoria Print Bridge Desktop Edition."""
+
+from __future__ import annotations
+
+from PySide6.QtCore import QThread, QTimer, Signal
+from PySide6.QtWidgets import (
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QMainWindow,
+    QMessageBox,
+    QPushButton,
+    QStackedWidget,
+    QVBoxLayout,
+    QWidget,
+)
+
+from desktop.api_client import BridgeApiClient
+from desktop.pages.about_page import AboutPage
+from desktop.pages.dashboard_page import DashboardPage
+from desktop.pages.devices_page import DevicesPage
+from desktop.pages.history_page import HistoryPage
+from desktop.pages.network_page import NetworkPage
+from desktop.pages.printers_page import PrintersPage
+from desktop.pages.updates_page import UpdatesPage
+
+
+class _RefreshWorker(QThread):
+    """Background worker to poll bridge health, printers, and jobs without blocking UI."""
+
+    finished_data = Signal(dict)
+
+    def __init__(self, client: BridgeApiClient) -> None:
+        super().__init__()
+        self.client = client
+
+    def run(self) -> None:
+        result: dict = {"health": None, "printers": [], "jobs": [], "error": ""}
+        try:
+            result["health"] = self.client.get_health()
+            result["printers"] = self.client.get_printers().get("printers", [])
+            result["jobs"] = self.client.get_jobs(limit=50).get("jobs", [])
+        except Exception as exc:
+            result["error"] = str(exc)
+        self.finished_data.emit(result)
+
+
+class MainWindow(QMainWindow):
+    """Shakoria Print Bridge Desktop Edition main dashboard window."""
+
+    def __init__(self, client: BridgeApiClient | None = None, auto_refresh: bool = True) -> None:
+        super().__init__()
+        self.client = client or BridgeApiClient()
+        self._worker: _RefreshWorker | None = None
+
+        self.setWindowTitle("Shakoria Print Bridge")
+        self.resize(1040, 680)
+        self.setMinimumSize(880, 580)
+
+        root = QWidget()
+        root.setObjectName("CentralRoot")
+        self.setCentralWidget(root)
+
+        shell = QHBoxLayout(root)
+        shell.setContentsMargins(0, 0, 0, 0)
+        shell.setSpacing(0)
+
+        # Sidebar
+        sidebar = QFrame()
+        sidebar.setObjectName("Sidebar")
+        sidebar.setFixedWidth(220)
+        side_layout = QVBoxLayout(sidebar)
+        side_layout.setContentsMargins(14, 18, 14, 16)
+        side_layout.setSpacing(6)
+
+        brand = QLabel("Shakoria Print Bridge")
+        brand.setObjectName("SidebarBrand")
+        brand.setWordWrap(True)
+        sub = QLabel("Desktop Edition")
+        sub.setObjectName("SidebarSub")
+        side_layout.addWidget(brand)
+        side_layout.addWidget(sub)
+        side_layout.addSpacing(14)
+
+        # Pages
+        self.stack = QStackedWidget()
+        self.dashboard_page = DashboardPage()
+        self.printers_page = PrintersPage()
+        self.devices_page = DevicesPage()
+        self.history_page = HistoryPage()
+        self.network_page = NetworkPage(self.client.settings)
+        self.updates_page = UpdatesPage()
+        self.about_page = AboutPage()
+
+        pages = [
+            ("Dashboard", self.dashboard_page),
+            ("Printer Settings", self.printers_page),
+            ("Mobile Devices", self.devices_page),
+            ("Print History", self.history_page),
+            ("Network Settings", self.network_page),
+            ("Updates", self.updates_page),
+            ("About", self.about_page),
+        ]
+
+        self.nav_buttons: list[QPushButton] = []
+        for idx, (label, widget) in enumerate(pages):
+            self.stack.addWidget(widget)
+            btn = QPushButton(label)
+            btn.setObjectName("NavButton")
+            btn.clicked.connect(lambda _checked=False, i=idx: self.select_page(i))
+            side_layout.addWidget(btn)
+            self.nav_buttons.append(btn)
+
+        side_layout.addStretch(1)
+        shell.addWidget(sidebar)
+        shell.addWidget(self.stack, 1)
+
+        # Signals
+        self.dashboard_page.refresh_requested.connect(self.refresh_now)
+        self.dashboard_page.test_print_requested.connect(self.run_test_print)
+        self.dashboard_page.pair_code_requested.connect(self.generate_pairing_qr)
+        self.printers_page.refresh_requested.connect(self.refresh_now)
+        self.printers_page.test_print_requested.connect(self.run_test_print)
+        self.devices_page.pair_code_requested.connect(self.generate_pairing_qr)
+        self.history_page.refresh_requested.connect(self.refresh_now)
+        self.history_page.retry_requested.connect(self.retry_job)
+
+        self.select_page(0)
+
+        self.timer = QTimer(self)
+        self.timer.setInterval(5000)
+        self.timer.timeout.connect(self.refresh_now)
+        if auto_refresh:
+            self.timer.start()
+            QTimer.singleShot(150, self.refresh_now)
+
+    def select_page(self, index: int) -> None:
+        self.stack.setCurrentIndex(index)
+        for idx, btn in enumerate(self.nav_buttons):
+            btn.setProperty("active", "true" if idx == index else "false")
+            btn.style().unpolish(btn)
+            btn.style().polish(btn)
+
+    def refresh_now(self) -> None:
+        if self._worker and self._worker.isRunning():
+            return
+        self._worker = _RefreshWorker(self.client)
+        self._worker.finished_data.connect(self._apply_refresh)
+        self._worker.start()
+
+    def _apply_refresh(self, data: dict) -> None:
+        health = data.get("health")
+        error = data.get("error", "")
+        port = self.client.settings.port
+        self.dashboard_page.update_health(health, port=port, error=error)
+        if health:
+            self.network_page.update_lan_ip(health.get("lan_ip", "127.0.0.1"), port)
+        self.printers_page.update_printers(data.get("printers", []))
+        jobs = data.get("jobs", [])
+        self.dashboard_page.update_jobs(jobs)
+        self.history_page.update_jobs(jobs)
+
+    def run_test_print(self) -> None:
+        try:
+            job = self.client.send_test_print()
+            self.refresh_now()
+            QMessageBox.information(
+                self,
+                "Test Print",
+                f"Test receipt status: {job.get('status')} ({job.get('printer_name')})",
+            )
+        except Exception as exc:
+            QMessageBox.warning(self, "Test Print Failed", str(exc))
+
+    def generate_pairing_qr(self) -> None:
+        try:
+            health = self.client.get_health()
+            minted = self.client.mint_pairing_code("Mobile POS")
+            self.dashboard_page.show_pairing_qr(
+                lan_ip=health.get("lan_ip", "127.0.0.1"),
+                port=self.client.settings.port,
+                code=minted["pairing_code"],
+                expires_at=minted["expires_at"],
+            )
+            self.select_page(0)
+        except Exception as exc:
+            QMessageBox.warning(self, "Pairing Code Error", str(exc))
+
+    def retry_job(self, job_id: str) -> None:
+        try:
+            job = self.client.retry_job(job_id)
+            self.refresh_now()
+            QMessageBox.information(self, "Retry Print", f"Job {job_id[:8]} status: {job.get('status')}")
+        except Exception as exc:
+            QMessageBox.warning(self, "Retry Failed", str(exc))
