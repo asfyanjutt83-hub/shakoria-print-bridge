@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -86,8 +87,6 @@ class Database:
 
     def get_or_create_bridge_id(self) -> str:
         """Return persistent unique ID for this Print Bridge installation."""
-        import uuid
-
         with self.connection() as conn:
             row = conn.execute("SELECT value FROM bridge_meta WHERE key = 'bridge_id'").fetchone()
             if row:

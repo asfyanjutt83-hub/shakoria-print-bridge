@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import socket
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, Query, Request, Response
@@ -39,12 +38,6 @@ from app.models import (
 from app.network import get_preferred_lan_ip
 from app.printer import get_driver
 from app.queue import PrintQueueService
-
-
-def detect_lan_ip() -> str:
-    """Best-effort detection of this PC's preferred shop LAN IPv4 address."""
-    ip, _iface, _all = get_preferred_lan_ip()
-    return ip
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:

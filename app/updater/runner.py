@@ -59,6 +59,16 @@ def health_check_ok(health_url: str, timeout_seconds: float = 15.0) -> bool:
     return False
 
 
+def _prune_old_backups(backup_root: Path, keep: int = 2) -> None:
+    backups = sorted(
+        (p for p in backup_root.iterdir() if p.is_dir() and p.name.startswith("backup_")),
+        key=lambda p: p.stat().st_mtime,
+        reverse=True,
+    )
+    for stale in backups[keep:]:
+        shutil.rmtree(stale, ignore_errors=True)
+
+
 def apply_update_with_rollback(
     install_dir: Path,
     update_zip: Path,
@@ -66,7 +76,7 @@ def apply_update_with_rollback(
     health_url: str,
     backup_root: Path | None = None,
     launch_after: bool = True,
-    health_timeout: float = 15.0,
+    health_timeout: float = 25.0,
 ) -> bool:
     """Safely apply verified update_zip to install_dir; rolls back automatically on failure."""
     if not verify_file_sha256(update_zip, expected_sha256):
@@ -95,6 +105,7 @@ def apply_update_with_rollback(
                 raise RuntimeError("New version failed post-update health check.")
 
         logger.info("Update applied and verified successfully.")
+        _prune_old_backups(backups, keep=2)
         return True
     except Exception as exc:
         logger.error("Update failed (%s); rolling back to previous version.", exc)

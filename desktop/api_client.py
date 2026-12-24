@@ -62,6 +62,15 @@ class BridgeApiClient:
         token = self.ensure_paired()
         return {"Authorization": f"Bearer {token}"}
 
+    def _authed_request(self, method: str, path: str, timeout: float = 5.0, **kwargs) -> dict:
+        with httpx.Client(base_url=self.base_url, timeout=timeout) as client:
+            res = client.request(method, path, headers=self._auth_headers(), **kwargs)
+            if res.status_code == 401:
+                self._token = ""
+                res = client.request(method, path, headers=self._auth_headers(), **kwargs)
+            res.raise_for_status()
+            return res.json()
+
     def get_health(self) -> dict:
         with httpx.Client(base_url=self.base_url, timeout=3.0) as client:
             res = client.get("/health")
@@ -69,28 +78,13 @@ class BridgeApiClient:
             return res.json()
 
     def get_printers(self) -> dict:
-        with httpx.Client(base_url=self.base_url, timeout=4.0) as client:
-            res = client.get("/printers", headers=self._auth_headers())
-            if res.status_code == 401:
-                self._token = ""
-                res = client.get("/printers", headers=self._auth_headers())
-            res.raise_for_status()
-            return res.json()
+        return self._authed_request("GET", "/printers", timeout=4.0)
 
     def get_jobs(self, limit: int = 50) -> dict:
-        with httpx.Client(base_url=self.base_url, timeout=4.0) as client:
-            res = client.get("/jobs", params={"limit": limit}, headers=self._auth_headers())
-            if res.status_code == 401:
-                self._token = ""
-                res = client.get("/jobs", params={"limit": limit}, headers=self._auth_headers())
-            res.raise_for_status()
-            return res.json()
+        return self._authed_request("GET", "/jobs", timeout=4.0, params={"limit": limit})
 
     def retry_job(self, job_id: str) -> dict:
-        with httpx.Client(base_url=self.base_url, timeout=12.0) as client:
-            res = client.post(f"/jobs/{job_id}/retry", headers=self._auth_headers())
-            res.raise_for_status()
-            return res.json()
+        return self._authed_request("POST", f"/jobs/{job_id}/retry", timeout=12.0)
 
     def mint_pairing_code(self, label: str = "Mobile POS") -> dict:
         with httpx.Client(base_url=self.base_url, timeout=4.0) as client:
@@ -153,7 +147,4 @@ class BridgeApiClient:
             "source": "test",
             "printer_name": printer_name or self.settings.default_printer,
         }
-        with httpx.Client(base_url=self.base_url, timeout=15.0) as client:
-            res = client.post("/print", json=payload, headers=self._auth_headers())
-            res.raise_for_status()
-            return res.json()
+        return self._authed_request("POST", "/print", timeout=15.0, json=payload)
