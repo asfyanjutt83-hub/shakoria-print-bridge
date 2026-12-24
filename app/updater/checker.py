@@ -70,11 +70,12 @@ class UpdateChecker:
                     if rel.get("prerelease") and self.channel != "beta":
                         continue
                     assets = {a["name"]: a["browser_download_url"] for a in rel.get("assets", [])}
-                    if "manifest.json" not in assets or "manifest.json.sig" not in assets:
+                    sig_asset = assets.get("manifest.json.sig") or assets.get("manifest.json.sig.txt")
+                    if "manifest.json" not in assets or not sig_asset:
                         continue
 
                     m_bytes = client.get(assets["manifest.json"]).content
-                    sig_text = client.get(assets["manifest.json.sig"]).text
+                    sig_text = client.get(sig_asset).text
                     manifest = verify_manifest_signature(m_bytes, sig_text, self.public_key_b64)
 
                     if not channel_matches(manifest.channel, self.channel):

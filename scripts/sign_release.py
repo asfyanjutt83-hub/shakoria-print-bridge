@@ -50,7 +50,7 @@ def main() -> None:
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "manifest.json").write_bytes(manifest_bytes)
-    (out_dir / "manifest.json.sig").write_text(sig_b64, encoding="utf-8")
+    (out_dir / "manifest.json.sig.txt").write_text(sig_b64, encoding="utf-8")
     print(f"Signed manifest written to {out_dir}")
 
 
