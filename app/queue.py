@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import threading
 import uuid
+from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException, status
 
@@ -225,3 +226,17 @@ class PrintQueueService:
                 "SELECT COUNT(*) FROM print_jobs WHERE status IN ('queued', 'printing')"
             ).fetchone()
             return int(row[0])
+
+    def prune_old_payloads(self, days: int = 30) -> int:
+        """Clear base64 image blobs from completed jobs older than `days` while keeping history rows."""
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+        with self.db.connection() as conn:
+            cur = conn.execute(
+                """
+                UPDATE print_jobs
+                SET payload_b64 = ''
+                WHERE status = 'completed' AND payload_b64 != '' AND created_at < ?
+                """,
+                (cutoff,),
+            )
+            return cur.rowcount

@@ -6,6 +6,8 @@ import ipaddress
 import os
 import socket
 import subprocess
+import threading
+import time
 from dataclasses import dataclass
 
 
@@ -169,8 +171,21 @@ def _socket_fallback_ip() -> str:
         sock.close()
 
 
-def discover_network_interfaces() -> list[NetworkInterface]:
-    """Discover and rank all usable private IPv4 interfaces on this Windows host."""
+_NET_CACHE_LOCK = threading.Lock()
+_NET_CACHE_TS = 0.0
+_NET_CACHE_VALUE: list[NetworkInterface] = []
+_NET_CACHE_TTL_SECONDS = 5.0
+
+
+def discover_network_interfaces(force_refresh: bool = False) -> list[NetworkInterface]:
+    """Discover and rank all usable private IPv4 interfaces on this Windows host (5s TTL cache)."""
+    global _NET_CACHE_TS, _NET_CACHE_VALUE
+    now = time.monotonic()
+    with _NET_CACHE_LOCK:
+        if not force_refresh and _NET_CACHE_VALUE and (now - _NET_CACHE_TS) < _NET_CACHE_TTL_SECONDS:
+            return list(_NET_CACHE_VALUE)
+
+    result: list[NetworkInterface] = []
     if os.name == "nt":
         try:
             proc = subprocess.run(
@@ -181,25 +196,28 @@ def discover_network_interfaces() -> list[NetworkInterface]:
                 creationflags=0x08000000,
             )
             if proc.returncode == 0 and proc.stdout:
-                ranked = rank_interfaces(_parse_ipconfig_output(proc.stdout))
-                if ranked:
-                    return ranked
+                result = rank_interfaces(_parse_ipconfig_output(proc.stdout))
         except Exception:
             pass
 
-    fallback = _socket_fallback_ip()
-    if is_usable_private_ipv4(fallback):
-        return [
-            NetworkInterface(
-                name="Primary LAN",
-                description="Primary LAN",
-                kind="other",
-                ip=fallback,
-                has_gateway=True,
-                is_preferred=True,
-            )
-        ]
-    return []
+    if not result:
+        fallback = _socket_fallback_ip()
+        if is_usable_private_ipv4(fallback):
+            result = [
+                NetworkInterface(
+                    name="Primary LAN",
+                    description="Primary LAN",
+                    kind="other",
+                    ip=fallback,
+                    has_gateway=True,
+                    is_preferred=True,
+                )
+            ]
+
+    with _NET_CACHE_LOCK:
+        _NET_CACHE_TS = time.monotonic()
+        _NET_CACHE_VALUE = list(result)
+    return result
 
 
 def get_preferred_lan_ip() -> tuple[str, str, list[NetworkInterface]]:

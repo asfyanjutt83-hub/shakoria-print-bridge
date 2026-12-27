@@ -50,6 +50,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.db = Database(cfg.db_path)
         app.state.queue = PrintQueueService(app.state.db, cfg)
         app.state.queue.recover_interrupted_jobs()
+        app.state.queue.prune_old_payloads(days=30)
         yield
 
     app = FastAPI(

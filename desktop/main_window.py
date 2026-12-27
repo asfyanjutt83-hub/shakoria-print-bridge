@@ -157,6 +157,8 @@ class MainWindow(QMainWindow):
         self.dashboard_page.pair_code_requested.connect(self.generate_pairing_qr)
         self.printers_page.refresh_requested.connect(self.refresh_now)
         self.printers_page.test_print_requested.connect(self.run_test_print)
+        self.printers_page.save_settings_requested.connect(self.save_printer_settings)
+        self.printers_page.sync_settings(self.client.settings.driver_mode, self.client.settings.paper_width_mm)
         self.devices_page.pair_code_requested.connect(self.generate_pairing_qr)
         self.devices_page.refresh_requested.connect(self.refresh_now)
         self.devices_page.rename_requested.connect(self.rename_device)
@@ -300,6 +302,26 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, "Print Service", "Print Bridge backend restarted successfully.")
         else:
             QMessageBox.warning(self, "Print Service", "Print Bridge backend failed to restart.")
+
+    def save_printer_settings(self, printer_name: str, driver_mode: str, paper_mm: int) -> None:
+        from app.config import save_settings
+
+        settings = self.client.settings
+        if printer_name:
+            settings.default_printer = printer_name
+        settings.driver_mode = driver_mode  # type: ignore[assignment]
+        settings.paper_width_mm = paper_mm
+        settings.printable_width_px = 384 if paper_mm <= 60 else 576
+        save_settings(settings)
+        if self.supervisor:
+            self.supervisor.settings = settings
+            self.supervisor.restart()
+        self.refresh_now()
+        QMessageBox.information(
+            self,
+            "Printer Settings Saved",
+            f"Default Printer: {settings.default_printer}\nMode: {driver_mode.upper()} · Paper: {paper_mm}mm",
+        )
 
     def show_and_focus(self, page_index: int | None = None) -> None:
         if page_index is not None:

@@ -69,3 +69,11 @@ def load_settings(config_path: str | Path | None = None) -> Settings:
         raw = json.loads(path.read_text(encoding="utf-8"))
         return Settings(**raw)
     return Settings()
+
+
+def save_settings(settings: Settings, config_path: str | Path | None = None) -> Path:
+    """Persist user settings to JSON config file without touching SQLite credentials."""
+    path = Path(config_path or os.environ.get("BRIDGE_CONFIG") or default_config_path())
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(settings.model_dump_json(indent=2), encoding="utf-8")
+    return path

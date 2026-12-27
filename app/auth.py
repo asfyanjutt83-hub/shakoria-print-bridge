@@ -27,15 +27,20 @@ def create_pairing_code(
     # 6-digit numeric code (easy to type on mobile or encode in QR)
     code = f"{secrets.randbelow(900000) + 100000}"
     now = datetime.now(timezone.utc)
+    now_iso = now.isoformat()
     expires_at = (now + timedelta(seconds=ttl_seconds)).isoformat()
 
     with db.connection() as conn:
+        conn.execute(
+            "DELETE FROM pairing_codes WHERE used_at IS NOT NULL OR expires_at < ?",
+            (now_iso,),
+        )
         conn.execute(
             """
             INSERT INTO pairing_codes (code_hash, label, expires_at, used_at, created_at)
             VALUES (?, ?, ?, NULL, ?)
             """,
-            (hash_secret(code), label, expires_at, now.isoformat()),
+            (hash_secret(code), label, expires_at, now_iso),
         )
     return code, expires_at
 

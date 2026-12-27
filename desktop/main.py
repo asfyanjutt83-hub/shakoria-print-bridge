@@ -7,6 +7,7 @@ import os
 import sys
 
 from PySide6.QtCore import QTimer
+from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon
 
 from desktop.api_client import BridgeApiClient
@@ -14,6 +15,21 @@ from desktop.main_window import MainWindow
 from desktop.supervisor import BackendSupervisor
 from desktop.theme import APP_QSS
 from desktop.tray import BridgeTrayIcon, create_brand_icon
+
+
+SINGLE_INSTANCE_KEY = "ShakoriaPrintBridgeSingleInstance"
+
+
+def _notify_existing_instance() -> bool:
+    sock = QLocalSocket()
+    sock.connectToServer(SINGLE_INSTANCE_KEY)
+    if sock.waitForConnected(250):
+        sock.write(b"SHOW")
+        sock.flush()
+        sock.waitForBytesWritten(250)
+        sock.disconnectFromServer()
+        return True
+    return False
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -30,6 +46,9 @@ def main(argv: list[str] | None = None) -> int:
     app.setWindowIcon(create_brand_icon())
     app.setStyleSheet(APP_QSS)
 
+    if _notify_existing_instance():
+        return 0
+
     tray_available = QSystemTrayIcon.isSystemTrayAvailable()
     app.setQuitOnLastWindowClosed(not tray_available)
 
@@ -38,6 +57,16 @@ def main(argv: list[str] | None = None) -> int:
 
     client = BridgeApiClient()
     win = MainWindow(client=client, supervisor=supervisor, minimize_to_tray=tray_available)
+
+    QLocalServer.removeServer(SINGLE_INSTANCE_KEY)
+    ipc_server = QLocalServer(win)
+    if ipc_server.listen(SINGLE_INSTANCE_KEY):
+        def _on_ipc_conn() -> None:
+            conn = ipc_server.nextPendingConnection()
+            if conn:
+                conn.close()
+            win.show_and_focus(0)
+        ipc_server.newConnection.connect(_on_ipc_conn)
 
     tray: BridgeTrayIcon | None = None
     if tray_available:
@@ -59,14 +88,14 @@ def main(argv: list[str] | None = None) -> int:
         tray.show()
 
     # Periodic backend crash-recovery watchdog
-    watchdog = QTimer()
+    watchdog = QTimer(win)
     watchdog.setInterval(10000)
     watchdog.timeout.connect(supervisor.check_and_recover)
     watchdog.start()
 
     # Periodic background update check (continues even when dashboard is hidden in tray)
     if supervisor.settings.auto_update_enabled:
-        update_timer = QTimer()
+        update_timer = QTimer(win)
         interval_ms = max(1, int(supervisor.settings.update_check_interval_hours)) * 3600 * 1000
         update_timer.setInterval(interval_ms)
         update_timer.timeout.connect(win.check_for_updates)

@@ -22,6 +22,7 @@ class PrintersPage(QWidget):
 
     test_print_requested = Signal()
     refresh_requested = Signal()
+    save_settings_requested = Signal(str, str, int)
 
     def __init__(self) -> None:
         super().__init__()
@@ -71,10 +72,37 @@ class PrintersPage(QWidget):
         self.table.setHorizontalHeaderLabels(["Printer Name", "Driver", "Port", "Status", "Default"])
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.table.verticalHeader().setVisible(False)
         card_layout.addWidget(self.table)
 
+        actions = QHBoxLayout()
+        save_btn = QPushButton("Set Selected Printer & Save Settings")
+        save_btn.setObjectName("PrimaryBtn")
+        save_btn.clicked.connect(self._on_save_settings)
+        actions.addWidget(save_btn)
+        actions.addStretch(1)
+        card_layout.addLayout(actions)
+
         root.addWidget(card, 1)
+
+    def _on_save_settings(self) -> None:
+        printer_name = ""
+        row = self.table.currentRow()
+        if row >= 0:
+            item = self.table.item(row, 0)
+            if item:
+                printer_name = item.text()
+        driver_mode = self.driver_combo.currentText().split(" ", 1)[0]
+        paper_mm = 58 if "58mm" in self.paper_combo.currentText() else 80
+        self.save_settings_requested.emit(printer_name, driver_mode, paper_mm)
+
+    def sync_settings(self, driver_mode: str, paper_mm: int) -> None:
+        for i in range(self.driver_combo.count()):
+            if self.driver_combo.itemText(i).startswith(driver_mode):
+                self.driver_combo.setCurrentIndex(i)
+                break
+        self.paper_combo.setCurrentIndex(1 if paper_mm <= 60 else 0)
 
     def update_printers(self, printers: list[dict]) -> None:
         self.table.setRowCount(len(printers))
